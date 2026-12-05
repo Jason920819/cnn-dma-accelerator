@@ -18,7 +18,7 @@ Set BURST=0 to issue single-beat AXI transactions. Set OVERLAP=0 to wait for ret
 
 ## Scope
 
-The current top has command pins. CPU register decoding, integration with a processor and technology-specific physical implementation are separate integration steps. Short test pages trade space for predictable alignment. The design uses register arrays with combinational reads; mapping these to synchronous SRAM macros requires latency-aware changes.
+The current top has command pins. Integration with a processor and technology-specific physical implementation are separate integration steps. Short test pages trade space for predictable alignment. The design uses register arrays with combinational reads; mapping these to synchronous SRAM macros requires latency-aware changes.
 
 ## Native SRAM and synthesis
 
@@ -35,3 +35,11 @@ Three frames, one kernel load, 108 checked results per run. Measurements come fr
 | 1911 | 1608 | 1543 | 1160 | 1144 |
 
 Burst reduces the batch from 26 to 4 read address transactions and from 54 to 3 write address transactions. Overlap hides only image loading; writeback still serializes retirement. Cycle savings depend on the testbench latency distribution.
+
+## Physical implementation scope
+
+The layout workflow targets the standalone conv_engine datapath on Nangate45 with a 10 ns clock and 1 ns I/O budgets. It records the container digest and archives the final GDS and reports. This block-level experiment excludes DMA, image buffers and external SRAM.
+
+## Command register map
+
+Connect command_regs to either top using the matching command and status pins. The native SRAM regression exercises this interface. Byte offsets 0, 4, 8 and 12 hold the source address, weight address, destination address and frame count. Write bit zero at offset 16 to launch. Read offset 16 for busy (bit 0), sticky done/IRQ (bit 1) and sticky error (bit 2). A new launch clears sticky status. Writes while busy are ignored.

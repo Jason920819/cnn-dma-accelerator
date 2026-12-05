@@ -1,0 +1,33 @@
+name: Compute engine physical implementation
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - 'rtl/conv_engine.sv'
+      - 'physical/**'
+      - '.github/workflows/layout.yml'
+permissions:
+  contents: read
+jobs:
+  layout:
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v4
+      - name: Run Nangate45 floorplan, placement, CTS and routing
+        run: |
+          mkdir -p output
+          docker pull openroad/orfs:latest
+          docker image inspect --format '{{index .RepoDigests 0}}' openroad/orfs:latest
+          docker run --rm -v "$PWD:/project" -w /OpenROAD-flow-scripts/flow \
+            -e PROJECT_DIR=/project openroad/orfs:latest \
+            make DESIGN_CONFIG=/project/physical/config.mk WORK_HOME=/project/output NUM_CORES=2 finish
+      - name: Archive routed database, layout and reports
+        uses: actions/upload-artifact@v4
+        with:
+          name: conv-engine-nangate45
+          path: |
+            output/results/**/6_final.gds
+            output/reports/**
+            output/logs/**/*.json
+          if-no-files-found: error
