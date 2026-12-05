@@ -37,6 +37,24 @@ module tb #(parameter BURST=1, OVERLAP=1);
         if (!done || !error || busy) $fatal(1,"Invalid descriptor accepted");
         $finish;
     end
+    // Capture each stalled transfer and enforce stability through acceptance.
+    logic stalled_ar=0, stalled_aw=0, stalled_w=0;
+    logic [39:0] previous_ar,previous_aw;
+    logic [72:0] previous_w;
+    always @(posedge clk) if (rst_n) begin
+        if (stalled_ar && (!arvalid || {araddr,arlen} !== previous_ar))
+            $fatal(1,"AR payload changed before acceptance");
+        if (stalled_aw && (!awvalid || {awaddr,awlen} !== previous_aw))
+            $fatal(1,"AW payload changed before acceptance");
+        if (stalled_w && (!wvalid || {wdata,wstrb,wlast} !== previous_w))
+            $fatal(1,"W payload changed before acceptance");
+        stalled_ar<=arvalid && !arready;
+        stalled_aw<=awvalid && !awready;
+        stalled_w<=wvalid && !wready;
+        previous_ar<={araddr,arlen};
+        previous_aw<={awaddr,awlen};
+        previous_w<={wdata,wstrb,wlast};
+    end
     assign arready = !read_left && !rvalid && random_state[2];
     assign awready = !have_address && !bvalid && random_state[4];
     assign wready = !have_data && !bvalid && random_state[6];

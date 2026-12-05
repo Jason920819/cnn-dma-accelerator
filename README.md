@@ -43,3 +43,9 @@ The layout workflow targets the standalone conv_engine datapath on Nangate45 wit
 ## Command register map
 
 Connect command_regs to either top using the matching command and status pins. The native SRAM regression exercises this interface. Byte offsets 0, 4, 8 and 12 hold the source address, weight address, destination address and frame count. Write bit zero at offset 16 to launch. Read offset 16 for busy (bit 0), sticky done/IRQ (bit 1) and sticky error (bit 2). A new launch clears sticky status. Writes while busy are ignored.
+
+See [the hardware walkthrough](docs/architecture.md) for the block diagram, trace checkpoints and verification coverage.
+
+### Verified layout result
+
+[Physical implementation run](https://github.com/Jason920819/cnn-dma-accelerator/actions/runs/47503957440) completed floorplanning, CTS, detailed routing and GDS merge for conv_engine. OpenROAD reported 1880 square micrometers of design area, 39% utilization and zero final detailed-router violations. The GDS and physical reports are in the run artifact. The container digest used for this result was `openroad/orfs@sha256:fa56ee28b3622d60f41a9265cf65c7c40998aa4702d8cf64ab94eb11e715a417`. The 10 ns constraint is a design target. Detailed-router checks are not foundry signoff.
