@@ -1,4 +1,4 @@
-module tb #(parameter BURST=1, OVERLAP=1);
+module tb #(parameter BURST=1, OVERLAP=1, QUEUED=0);
     bit clk;
     always #5 clk = !clk;
     logic rst_n=0, start=0, busy, done, error;
@@ -10,7 +10,9 @@ module tb #(parameter BURST=1, OVERLAP=1);
     logic [7:0] arlen,awlen,wstrb;
     logic [2:0] arsize,awsize;
     logic [1:0] arburst,awburst,rresp=0,bresp=0;
+    if (!QUEUED) begin : baseline
     cnn_dma #(.BURST(BURST),.OVERLAP(OVERLAP)) dut(.*);
+    end
     logic [63:0] memory [0:2047], pending [0:17];
     logic [31:0] expected [0:107];
     int reads=0, writes=0, words=0, cycles=0, read_left=0, read_index;
@@ -26,6 +28,7 @@ module tb #(parameter BURST=1, OVERLAP=1);
         $readmemh("build/input.hex",memory);
         $readmemh("build/expected.hex",expected);
         repeat(3) @(negedge clk);
+        if (!QUEUED) begin
         rst_n=1; start=1;
         @(negedge clk); start=0;
         wait(done); @(negedge clk);
@@ -36,7 +39,9 @@ module tb #(parameter BURST=1, OVERLAP=1);
         frames=0; start=1; @(negedge clk);
         if (!done || !error || busy) $fatal(1,"Invalid descriptor accepted");
         $finish;
+        end
     end
+    `include "queued_scenario.svh"
     // Capture each stalled transfer and enforce stability through acceptance.
     logic stalled_ar=0, stalled_aw=0, stalled_w=0;
     logic [39:0] previous_ar,previous_aw;
@@ -61,7 +66,7 @@ module tb #(parameter BURST=1, OVERLAP=1);
     initial begin rvalid=0; bvalid=0; end
     always @(posedge clk) if (rst_n) begin
         cycles <= cycles+1;
-        if (cycles>15000) $fatal(1,"Timeout");
+        if (cycles>50000) $fatal(1,"Timeout");
         random_state <= {random_state[30:0],random_state[31]^random_state[21]^random_state[1]^random_state[0]};
         if (arvalid && arready) begin
             if (arsize!==3 || arburst!==1 || araddr%8 || araddr/8+arlen>=2048)
@@ -84,10 +89,10 @@ module tb #(parameter BURST=1, OVERLAP=1);
         end
         if (have_address && have_data && !bvalid) begin
             if (write_len != write_count ||
-                write_address != dst_base+(words/18)*4096+(words%18)*8)
+                write_address != 16384+(words/18)*4096+(words%18)*8)
                 $fatal(1,"Write address/length mismatch");
             for (int i=0;i<write_count;i++)
-                if (pending[i] !== {expected[(words+i)*2+1],expected[(words+i)*2]})
+                if (pending[i] !== {expected[((words+i)%54)*2+1],expected[((words+i)%54)*2]})
                     $fatal(1,"Data mismatch at output word %0d",words+i);
             if (delay_count==5) begin
                 words<=words+write_count; writes<=writes+1; bvalid<=1;

@@ -8,4 +8,4 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - run: sudo apt-get update && sudo apt-get install -y iverilog yosys
-      - run: make regression sram synth
+      - run: make regression sram synth queued

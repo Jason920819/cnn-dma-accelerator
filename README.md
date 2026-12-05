@@ -49,3 +49,7 @@ See [the hardware walkthrough](docs/architecture.md) for the block diagram, trac
 ### Verified layout result
 
 [Physical implementation run](https://github.com/Jason920819/cnn-dma-accelerator/actions/runs/47503957440) completed floorplanning, CTS, detailed routing and GDS merge for conv_engine. OpenROAD reported 1880 square micrometers of design area, 39% utilization and zero final detailed-router violations. The GDS and physical reports are in the run artifact. The container digest used for this result was `openroad/orfs@sha256:fa56ee28b3622d60f41a9265cf65c7c40998aa4702d8cf64ab94eb11e715a417`. The 10 ns constraint is a design target. Detailed-router checks are not foundry signoff.
+
+## Queued low-power system
+
+Use `queued_accel` for protected batch submission. Run `make queued` for an end-to-end fault-injection simulation and generic synthesis. See [queue, repair and power states](docs/queued-system.md) for the interface and fault limits. The original DMA and native SRAM interfaces remain available.
