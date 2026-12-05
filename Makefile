@@ -8,3 +8,11 @@ sim:
 	vvp build/sim +seed=$(SEED) $(TRACE)
 regression:
 	@set -e; for s in 429 981 1911; do for b in 0 1; do for o in 0 1; do $(MAKE) sim SEED=$$s BURST=$$b OVERLAP=$$o; done; done; done
+.PHONY: sram synth
+sram:
+	python3 verification/vectors.py $(SEED)
+	iverilog -g2012 -s tb_sram -o build/sram rtl/*.sv verification/tb_sram.sv
+	vvp build/sram
+synth:
+	mkdir -p build
+	yosys -Q -l build/synthesis.log -p 'read_verilog -sv rtl/*.sv; synth -top cnn_dma; check -assert; stat'

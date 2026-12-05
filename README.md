@@ -18,4 +18,20 @@ Set BURST=0 to issue single-beat AXI transactions. Set OVERLAP=0 to wait for ret
 
 ## Scope
 
-The current top has command pins. CPU register decoding, a direct SRAM system interface, integration with a processor and technology-specific physical implementation are separate integration steps. Short test pages trade space for predictable alignment. The design uses register arrays with combinational reads; mapping these to synchronous SRAM macros requires latency-aware changes.
+The current top has command pins. CPU register decoding, integration with a processor and technology-specific physical implementation are separate integration steps. Short test pages trade space for predictable alignment. The design uses register arrays with combinational reads; mapping these to synchronous SRAM macros requires latency-aware changes.
+
+## Native SRAM and synthesis
+
+Run `make sram` for a direct synchronous memory integration. The system-facing pins expose independent word addresses, enables and 64-bit data. A small internal adapter shares the scheduler and datapath with the single-beat configuration. Run `make synth` with Yosys for a technology-independent synthesis and structural check of cnn_dma. Generic cell counts do not establish timing or silicon area.
+
+## Measured batch cycles
+
+Three frames, one kernel load, 108 checked results per run. Measurements come from the first GitHub Actions regression (commit 8d9abe7).
+
+| Seed | Single beat, serial | Single beat, overlap | Burst, serial | Burst, overlap |
+| ---: | ---: | ---: | ---: | ---: |
+| 429 | 1593 | 1522 | 1168 | 1130 |
+| 981 | 1612 | 1529 | 1146 | 1119 |
+| 1911 | 1608 | 1543 | 1160 | 1144 |
+
+Burst reduces the batch from 26 to 4 read address transactions and from 54 to 3 write address transactions. Overlap hides only image loading; writeback still serializes retirement. Cycle savings depend on the testbench latency distribution.
