@@ -45,8 +45,11 @@ module cnn_dma_core #(parameter BURST = 1, OVERLAP = 1, GATED = 0) (
         compute_clock_gate gate(.clk, .enable(initialize || (!isolate && (job==LAUNCH || job==COMPUTE))),
                                 .test_enable(gate_test), .gated_clk(engine_clk));
     end else assign engine_clk=clk;
+    // Keep unknown addresses from a sleeping island out of the live memory muxes.
+    wire [5:0] safe_pixel_address = isolate ? 0 : pixel_address;
+    wire [3:0] safe_tap = isolate ? 0 : tap;
     conv_engine engine (.clk(engine_clk), .rst_n(rst_n && !initialize), .start(job == LAUNCH), .pixel_address,
-        .tap, .pixel(image[retired[0]][pixel_address]), .weight(weights[tap]),
+        .tap, .pixel(image[retired[0]][safe_pixel_address]), .weight(weights[safe_tap]),
         .result_valid, .finished, .result_address, .result);
     always_comb begin
         arvalid = rd == READ_ADDR;

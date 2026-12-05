@@ -22,4 +22,6 @@ queued:
 	python3 verification/vectors.py $(SEED)
 	iverilog -Iverification -g2012 -s tb -Ptb.QUEUED=1 -o build/queued rtl/*.sv verification/tb.sv
 	vvp build/queued +seed=$(SEED) $(TRACE)
+	iverilog -g2012 -s tb_queue_ecc -o build/ecc rtl/descriptor_queue.sv verification/tb_queue_ecc.sv
+	vvp build/ecc
 	yosys -Q -l build/queued-synthesis.log -p 'read_verilog -sv rtl/*.sv; synth -top queued_accel; check -assert; stat'

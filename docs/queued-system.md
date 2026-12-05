@@ -17,3 +17,7 @@ Only launch, computation and wake initialization require compute clocks. The por
 ## Integrated experiment
 
 The host fills the queue before power_good arrives, then streams twelve batches of alternating length. The AXI scoreboard checks write addresses and every output. A persistent stuck bit is located and remapped; a transient single-bit error is corrected. After idle shutdown a double-bit error is rejected and a good descriptor still completes. A second defective row exhausts the spare. Clock edges are counted as an activity metric, not a power measurement.
+
+The separate ECC unit test flips every single bit and each distinct pair of bits in a stored descriptor. It checks the corrected payload for all 120 single-bit locations and the uncorrectable flag for all 7,140 pairs.
+
+Drive gate_test only when the compute supply is stable. The functional test leaves it low. Scan insertion, retention flops and silicon leakage characterization are outside this RTL experiment.
