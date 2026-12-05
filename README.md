@@ -1,2 +1,21 @@
-# cnn-dma-accelerator
-A DMA-fed fixed-point convolution accelerator with self-checking RTL simulation.
+# CNN DMA accelerator
+
+An independent SystemVerilog inference subsystem with a signed INT8 convolution engine, an AXI4 burst DMA, and two image buffers. All kernels, images, and expected outputs are generated locally. The model implements one convolution layer.
+
+## Run
+
+Use Python 3, GNU Make and Icarus Verilog. Run `make sim` for three frames or `make regression` for three reproducible seeds across four configurations. Run `make sim TRACE=+trace` to save a waveform in `build/inference.vcd`. Look at the start pulse, read transfers, compute state, final write response and done pulse in that order.
+
+## Interface
+
+Pulse start once while idle. Supply three disjoint 4 KiB-aligned byte addresses and a nonzero frame count. Keep all pages within the 32-bit address space. The accelerator latches the command. Each source page starts with an 8 by 8 row-major signed byte image. One shared kernel page starts with nine signed byte weights followed by seven padding bytes. Each output page receives 36 little-endian signed 32-bit values. The operation is valid 3 by 3 cross-correlation, unit stride, without bias, rounding or saturation.
+
+A 64-bit AXI4 master uses aligned INCR bursts with one outstanding transaction per direction. The kernel takes two read beats, an image eight read beats and an output eighteen write beats. Address and write data can handshake independently. The read controller issues requests, fills alternating banks and publishes each bank after its last beat. The compute controller scans the selected bank and emits one result every nine clocks. The bank is released after the write response. Done pulses on completion. Error is sticky until the next accepted command. An erroneous memory response flags the batch and the controller drains the expected transfers. Reset the accelerator and its bus peer together.
+
+## Experiments
+
+Set BURST=0 to issue single-beat AXI transactions. Set OVERLAP=0 to wait for retirement before loading the next image. The testbench reports batch cycles and AR/AW transaction counts. Compare runs with the same seed. The pseudo-random memory inserts backpressure independently on addresses and write data, introduces read gaps and delays write responses. The scoreboard checks every result, write address, length, byte strobe and final transaction count against a separately generated reference. The testbench also checks a zero-length command.
+
+## Scope
+
+The current top has command pins. CPU register decoding, a direct SRAM system interface, integration with a processor and technology-specific physical implementation are separate integration steps. Short test pages trade space for predictable alignment. The design uses register arrays with combinational reads; mapping these to synchronous SRAM macros requires latency-aware changes.

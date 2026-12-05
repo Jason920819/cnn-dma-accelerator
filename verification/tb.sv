@@ -1,0 +1,83 @@
+module tb #(parameter BURST=1, OVERLAP=1);
+    bit clk;
+    always #5 clk = !clk;
+    logic rst_n=0, start=0, busy, done, error;
+    logic [15:0] frames=3;
+    logic [31:0] src_base=4096, weight_base=0, dst_base=16384;
+    logic arvalid,arready,rvalid,rready,rlast,awvalid,awready,wvalid,wready,wlast,bvalid,bready;
+    logic [63:0] rdata,wdata;
+    logic [31:0] araddr,awaddr;
+    logic [7:0] arlen,awlen,wstrb;
+    logic [2:0] arsize,awsize;
+    logic [1:0] arburst,awburst,rresp=0,bresp=0;
+    cnn_dma #(.BURST(BURST),.OVERLAP(OVERLAP)) dut(.*);
+    logic [63:0] memory [0:2047], pending [0:17];
+    logic [31:0] expected [0:107];
+    int reads=0, writes=0, words=0, cycles=0, read_left=0, read_index;
+    int write_count=0, write_len=0, write_address=0, delay_count=0;
+    bit have_address=0, have_data=0;
+    logic [31:0] random_state=573;
+    int seed;
+    initial begin
+        if ($value$plusargs("seed=%d",seed)) random_state=seed|1;
+        if ($test$plusargs("trace")) begin
+            $dumpfile("build/inference.vcd"); $dumpvars(0,tb);
+        end
+        $readmemh("build/input.hex",memory);
+        $readmemh("build/expected.hex",expected);
+        repeat(3) @(negedge clk);
+        rst_n=1; start=1;
+        @(negedge clk); start=0;
+        wait(done); @(negedge clk);
+        if (error || busy || words != 54 || reads != (BURST ? 4 : 26) ||
+            writes != (BURST ? 3 : 54)) $fatal(1,"Completion/count mismatch");
+        $display("PASS burst=%0d overlap=%0d cycles=%0d AR=%0d AW=%0d results=%0d",
+                 BURST,OVERLAP,cycles,reads,writes,words*2);
+        frames=0; start=1; @(negedge clk);
+        if (!done || !error || busy) $fatal(1,"Invalid descriptor accepted");
+        $finish;
+    end
+    assign arready = !read_left && !rvalid && random_state[2];
+    assign awready = !have_address && !bvalid && random_state[4];
+    assign wready = !have_data && !bvalid && random_state[6];
+    initial begin rvalid=0; bvalid=0; end
+    always @(posedge clk) if (rst_n) begin
+        cycles <= cycles+1;
+        if (cycles>15000) $fatal(1,"Timeout");
+        random_state <= {random_state[30:0],random_state[31]^random_state[21]^random_state[1]^random_state[0]};
+        if (arvalid && arready) begin
+            if (arsize!==3 || arburst!==1 || araddr%8 || araddr/8+arlen>=2048)
+                $fatal(1,"Invalid read address");
+            reads<=reads+1; read_left<=arlen+1; read_index<=araddr/8;
+        end
+        if (rvalid && rready) rvalid<=0;
+        if ((!rvalid || rready) && read_left>0 && random_state[3]) begin
+            rvalid<=1; rdata<=memory[read_index]; rlast<=read_left==1;
+            read_index<=read_index+1; read_left<=read_left-1;
+        end
+        if (awvalid && awready) begin
+            if (awsize!==3 || awburst!==1 || awaddr%8) $fatal(1,"Invalid write address");
+            have_address<=1; write_len<=awlen+1; write_address<=awaddr;
+        end
+        if (wvalid && wready) begin
+            if (write_count>=18 || wstrb!==8'hff) $fatal(1,"Invalid write beat");
+            pending[write_count]<=wdata; write_count<=write_count+1;
+            if (wlast) have_data<=1;
+        end
+        if (have_address && have_data && !bvalid) begin
+            if (write_len != write_count ||
+                write_address != dst_base+(words/18)*4096+(words%18)*8)
+                $fatal(1,"Write address/length mismatch");
+            for (int i=0;i<write_count;i++)
+                if (pending[i] !== {expected[(words+i)*2+1],expected[(words+i)*2]})
+                    $fatal(1,"Data mismatch at output word %0d",words+i);
+            if (delay_count==5) begin
+                words<=words+write_count; writes<=writes+1; bvalid<=1;
+                delay_count<=0;
+            end else delay_count<=delay_count+1;
+        end
+        if (bvalid && bready) begin
+            bvalid<=0; have_address<=0; have_data<=0; write_count<=0;
+        end
+    end
+endmodule
