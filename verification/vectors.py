@@ -1,17 +1,30 @@
 """Generate a reproducible memory image and independent cross-correlation oracle."""
 from pathlib import Path
 from random import Random
-import sys
+import argparse
 
 out = Path("build")
 out.mkdir(exist_ok=True)
-rng = Random(int(sys.argv[1]) if len(sys.argv) > 1 else 429)
+parser = argparse.ArgumentParser()
+parser.add_argument("seed", type=int, nargs="?", default=429)
+parser.add_argument("--extremes", action="store_true")
+args = parser.parse_args()
+rng = Random(args.seed)
 kernel = [rng.randrange(-128, 128) for _ in range(9)]
+if args.extremes:
+    kernel = [-128] * 9
 memory = bytearray(4 * 4096)
 memory[:9] = bytes(k % 256 for k in kernel)
 expected = []
 for f in range(3):
     image = [rng.randrange(-128, 128) for _ in range(64)]
+    if args.extremes:
+        if f == 0:
+            image = [-128] * 64
+        elif f == 1:
+            image = [127] * 64
+        else:
+            image = [-128, 127] * 32
     base = (1 + f) * 4096
     memory[base:base + 64] = bytes(p % 256 for p in image)
     for y in range(6):

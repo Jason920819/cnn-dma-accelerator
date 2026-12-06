@@ -4,13 +4,13 @@ An independent SystemVerilog inference subsystem with a signed INT8 convolution 
 
 ## Run
 
-Use Python 3, GNU Make and Icarus Verilog. Run `make sim` for three frames or `make regression` for three reproducible seeds across four configurations. Run `make sim TRACE=+trace` to save a waveform in `build/inference.vcd`. Look at the start pulse, read transfers, compute state, final write response and done pulse in that order.
+Use Python 3, GNU Make and Icarus Verilog. Run `make sim` for three frames or `make regression` for signed endpoint vectors and three reproducible seeds across four configurations. Run `make sim TRACE=+trace` to save a waveform in `build/inference.vcd`. Look at the start pulse, read transfers, compute state, final write response and done pulse in that order.
 
 ## Interface
 
 Pulse start once while idle. Supply three disjoint 4 KiB-aligned byte addresses and a nonzero frame count. Keep all pages within the 32-bit address space. The accelerator latches the command. Each source page starts with an 8 by 8 row-major signed byte image. One shared kernel page starts with nine signed byte weights followed by seven padding bytes. Each output page receives 36 little-endian signed 32-bit values. The operation is valid 3 by 3 cross-correlation, unit stride, without bias, rounding or saturation.
 
-A 64-bit AXI4 master uses aligned INCR bursts with one outstanding transaction per direction. The kernel takes two read beats, an image eight read beats and an output eighteen write beats. Address and write data can handshake independently. The read controller issues requests, fills alternating banks and publishes each bank after its last beat. The compute controller scans the selected bank and emits one result every nine clocks. The bank is released after the write response. Done pulses on completion. Error is sticky until the next accepted command. An erroneous memory response flags the batch and the controller drains the expected transfers. Reset the accelerator and its bus peer together.
+A 64-bit AXI4 master uses aligned INCR bursts with one outstanding transaction per direction. The kernel takes two read beats, an image eight read beats and an output eighteen write beats. Address and write data can handshake independently. The read controller issues requests, fills alternating banks and publishes each bank after its last beat. The default single-lane engine scans the selected bank and emits one result every nine clocks. The bank is released after the write response. Done pulses on completion. Error is sticky until the next accepted command. An erroneous memory response flags the batch and the controller drains the expected transfers. Reset the accelerator and its bus peer together.
 
 ## Experiments
 
