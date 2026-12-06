@@ -27,3 +27,13 @@ queued:
 	iverilog -g2012 -s tb_queue_ecc -o build/ecc rtl/descriptor_queue.sv verification/tb_queue_ecc.sv
 	vvp build/ecc
 	yosys -Q -l build/queued-synthesis.log -p 'read_verilog -sv rtl/*.sv; chparam -set MACS $(MACS) queued_accel; synth -top queued_accel; check -assert; stat'
+
+.PHONY: classifier
+classifier:
+	mkdir -p build
+	iverilog -Iverification -g2012 -s tb -Ptb.RESIDUAL=1 -Ptb.MACS=$(MACS) -Ptb.BURST=$(BURST) -Ptb.OVERLAP=$(OVERLAP) -o build/classifier rtl/*.sv verification/tb.sv
+	@set -e; for mode in demo random zero extreme; do python3 verification/residual_model.py --case $$mode --seed $(SEED); vvp build/classifier +seed=$(SEED) $(TRACE); done
+	python3 verification/residual_model.py --case demo --seed $(SEED)
+	iverilog -Iverification -g2012 -s tb -Ptb.RESIDUAL=1 -Ptb.QUEUED=1 -Ptb.MACS=$(MACS) -o build/classifier_queue rtl/*.sv verification/tb.sv
+	vvp build/classifier_queue +seed=$(SEED)
+	yosys -Q -l build/classifier-synthesis.log -p 'read_verilog -sv rtl/*.sv; chparam -set RESIDUAL 1 -set MACS $(MACS) queued_accel; synth -top queued_accel; check -assert; stat'

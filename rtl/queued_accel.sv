@@ -1,5 +1,5 @@
 // Submit one descriptor per valid/ready handshake. Completion pulses stay in FIFO order.
-module queued_accel #(parameter IDLE_CYCLES=16, MACS=1) (
+module queued_accel #(parameter IDLE_CYCLES=16, MACS=1, RESIDUAL=0) (
     input wire clk, rst_n, submit_valid,
     output wire submit_ready,
     input wire [31:0] src_base, weight_base, dst_base,
@@ -39,7 +39,7 @@ module queued_accel #(parameter IDLE_CYCLES=16, MACS=1) (
     compute_power #(.IDLE_CYCLES(IDLE_CYCLES)) power(.clk,.rst_n,
         .work_pending(pending || dma_busy || dma_done),.power_good,.power_enable,
         .isolate,.initialize,.awake);
-    cnn_dma_core #(.GATED(1),.MACS(MACS)) core(.clk,.rst_n,.start(consume && !uncorrectable),
+    cnn_dma_core #(.GATED(1),.MACS(MACS),.RESIDUAL(RESIDUAL)) core(.clk,.rst_n,.start(consume && !uncorrectable),
         .src_base(descriptor[111:80]),.weight_base(descriptor[79:48]),
         .dst_base(descriptor[47:16]),.frames(descriptor[15:0]),
         .busy(dma_busy),.done(dma_done),.error(dma_error),.*);

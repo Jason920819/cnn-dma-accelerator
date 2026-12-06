@@ -5,7 +5,7 @@ if (QUEUED) begin : system_test
     wire power_enable, isolate, corrected_event;
     wire [2:0] bad_entry;
     wire [3:0] count;
-    queued_accel #(.MACS(MACS)) dut(.*);
+    queued_accel #(.MACS(MACS),.RESIDUAL(RESIDUAL)) dut(.*);
     integer permanent_faults=1, completions=0, errors=0, fixes=0, gated_edges=0;
     always @(posedge dut.core.engine_clk) gated_edges++;
     always @(posedge clk) begin
@@ -44,7 +44,7 @@ if (QUEUED) begin : system_test
         power_good=1;
         for(integer b=8;b<12;b++) submit(b);
         wait(completions==12); @(negedge clk);
-        if(errors || fixes!=1 || words!=324 || reads!=30 || writes!=18)
+        if(errors || fixes!=1 || words!=18*OUTPUT_WORDS || reads!=30 || writes!=18)
             $fatal(1,"Batch retirement mismatch");
         wait(!power_enable); @(negedge clk); power_good=0;
         // The next head is physical entry four. Flip two data bits before waking up.
@@ -55,7 +55,7 @@ if (QUEUED) begin : system_test
         if(errors!=1 || reads!=30 || writes!=18) $fatal(1,"Corrupted descriptor reached DMA");
         submit(12);
         wait(completions==14); @(negedge clk);
-        if(errors!=1 || words!=342 || !repaired || gated_edges>=cycles)
+        if(errors!=1 || words!=19*OUTPUT_WORDS || !repaired || gated_edges>=cycles)
             $fatal(1,"Failed wake or post-fault recovery");
         permanent_faults=2;
         run_test();

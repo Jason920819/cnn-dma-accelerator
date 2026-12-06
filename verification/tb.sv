@@ -1,4 +1,7 @@
-module tb #(parameter BURST=1, OVERLAP=1, QUEUED=0, MACS=1);
+module tb #(parameter BURST=1, OVERLAP=1, QUEUED=0, MACS=1, RESIDUAL=0);
+    localparam OUTPUT_WORDS = RESIDUAL ? 2 : 18;
+    localparam BATCH_WORDS = 3*OUTPUT_WORDS;
+    localparam SINGLE_READS = RESIDUAL ? 67 : 26;
     bit clk;
     always #5 clk = !clk;
     logic rst_n=0, start=0, busy, done, error;
@@ -12,7 +15,7 @@ module tb #(parameter BURST=1, OVERLAP=1, QUEUED=0, MACS=1);
     logic [1:0] arburst,awburst,rresp=0,bresp=0;
     int compute_cycles=0, input_cycles=0, write_cycles=0;
     if (!QUEUED) begin : baseline
-        cnn_dma #(.BURST(BURST),.OVERLAP(OVERLAP),.MACS(MACS)) dut(.*);
+        cnn_dma #(.BURST(BURST),.OVERLAP(OVERLAP),.MACS(MACS),.RESIDUAL(RESIDUAL)) dut(.*);
         always @(posedge clk) if (rst_n && busy) begin
             case (dut.core.job)
                 dut.core.WAIT_FRAME: input_cycles++;
@@ -23,7 +26,7 @@ module tb #(parameter BURST=1, OVERLAP=1, QUEUED=0, MACS=1);
         end
     end
     logic [63:0] memory [0:2047], pending [0:17];
-    logic [31:0] expected [0:107];
+    logic [31:0] expected [0:BATCH_WORDS*2-1];
     int reads=0, writes=0, words=0, cycles=0, read_left=0, read_index;
     int write_count=0, write_len=0, write_address=0, delay_count=0;
     bit have_address=0, have_data=0;
@@ -41,11 +44,11 @@ module tb #(parameter BURST=1, OVERLAP=1, QUEUED=0, MACS=1);
         rst_n=1; start=1;
         @(negedge clk); start=0;
         wait(done); @(negedge clk);
-        if (error || busy || words != 54 || reads != (BURST ? 4 : 26) ||
-            writes != (BURST ? 3 : 54)) $fatal(1,"Completion/count mismatch");
+        if (error || busy || words != BATCH_WORDS || reads != (BURST ? 4 : SINGLE_READS) ||
+            writes != (BURST ? 3 : BATCH_WORDS)) $fatal(1,"Completion/count mismatch");
         $display("PASS burst=%0d overlap=%0d cycles=%0d AR=%0d AW=%0d results=%0d",
                  BURST,OVERLAP,cycles,reads,writes,words*2);
-            if (compute_cycles != 3*(324/MACS + (MACS==9 ? 2 : 0)))
+            if (!RESIDUAL && compute_cycles != 3*(324/MACS + (MACS==9 ? 2 : 0)))
                 $fatal(1,"Unexpected compute occupancy");
             $display("PROFILE MACS=%0d cycles=%0d input=%0d compute=%0d write=%0d",
                      MACS,cycles,input_cycles,compute_cycles,write_cycles);
@@ -55,6 +58,7 @@ module tb #(parameter BURST=1, OVERLAP=1, QUEUED=0, MACS=1);
         end
     end
     `include "queued_scenario.svh"
+    `include "residual_checks.svh"
     // Capture each stalled transfer and enforce stability through acceptance.
     logic stalled_ar=0, stalled_aw=0, stalled_w=0;
     logic [39:0] previous_ar,previous_aw;
@@ -79,7 +83,7 @@ module tb #(parameter BURST=1, OVERLAP=1, QUEUED=0, MACS=1);
     initial begin rvalid=0; bvalid=0; end
     always @(posedge clk) if (rst_n) begin
         cycles <= cycles+1;
-        if (cycles>50000) $fatal(1,"Timeout");
+        if (cycles>(RESIDUAL ? 500000 : 50000)) $fatal(1,"Timeout");
         random_state <= {random_state[30:0],random_state[31]^random_state[21]^random_state[1]^random_state[0]};
         if (arvalid && arready) begin
             if (arsize!==3 || arburst!==1 || araddr%8 || araddr/8+arlen>=2048)
@@ -102,10 +106,10 @@ module tb #(parameter BURST=1, OVERLAP=1, QUEUED=0, MACS=1);
         end
         if (have_address && have_data && !bvalid) begin
             if (write_len != write_count ||
-                write_address != 16384+(words/18)*4096+(words%18)*8)
+                write_address != 16384+(words/OUTPUT_WORDS)*4096+(words%OUTPUT_WORDS)*8)
                 $fatal(1,"Write address/length mismatch");
             for (int i=0;i<write_count;i++)
-                if (pending[i] !== {expected[((words+i)%54)*2+1],expected[((words+i)%54)*2]})
+                if (pending[i] !== {expected[((words+i)%BATCH_WORDS)*2+1],expected[((words+i)%BATCH_WORDS)*2]})
                     $fatal(1,"Data mismatch at output word %0d",words+i);
             if (delay_count==5) begin
                 words<=words+write_count; writes<=writes+1; bvalid<=1;

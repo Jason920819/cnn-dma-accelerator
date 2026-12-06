@@ -1,6 +1,6 @@
 # CNN DMA accelerator
 
-An independent SystemVerilog inference subsystem with a signed INT8 convolution engine, an AXI4 burst DMA, and two image buffers. All kernels, images, and expected outputs are generated locally. The model implements one convolution layer.
+An independent SystemVerilog inference subsystem with a signed INT8 convolution engine, an AXI4 burst DMA, and two image buffers. All kernels, images, and expected outputs are generated locally. The default mode implements one convolution layer. The optional residual classifier adds a three-convolution network, a skip connection, pooling and a four-class linear head. See [network, model layout and verification](docs/residual-classifier.md).
 
 ## Run
 

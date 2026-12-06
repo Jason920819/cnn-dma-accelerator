@@ -1,7 +1,7 @@
 // AXI4 aligned INCR subset. Each frame occupies one 4 KiB page.
 // Source: 64 signed bytes. Weights: 9 signed bytes padded to 16.
 // Destination: 36 signed 32-bit accumulators per frame.
-module cnn_dma_core #(parameter BURST = 1, OVERLAP = 1, GATED = 0, MACS = 1) (
+module cnn_dma_core #(parameter BURST = 1, OVERLAP = 1, GATED = 0, MACS = 1, RESIDUAL = 0) (
     input wire isolate, initialize, gate_test,
     input logic clk, rst_n, start,
     input logic [31:0] src_base, weight_base, dst_base,
@@ -22,13 +22,17 @@ module cnn_dma_core #(parameter BURST = 1, OVERLAP = 1, GATED = 0, MACS = 1) (
     assign arburst = 1;
     assign awburst = 1;
     assign wstrb = 8'hff;
-    logic signed [7:0] image [0:1][0:63], weights [0:8];
+    localparam WEIGHT_BYTES = RESIDUAL ? 340 : 9;
+    localparam KERNEL_LAST = (WEIGHT_BYTES+7)/8-1;
+    localparam WRITE_LAST = RESIDUAL ? 1 : 17;
+    logic signed [7:0] image [0:1][0:63], weights [0:WEIGHT_BYTES-1];
     logic signed [31:0] results [0:35];
     logic [1:0] full;
     logic [15:0] loaded, retired, count;
     logic [31:0] source, destination, kernel;
     logic loading_kernel;
-    logic [4:0] read_beat, write_beat;
+    logic [5:0] read_beat;
+    logic [4:0] write_beat;
     typedef enum logic [1:0] {READ_IDLE, READ_ADDR, READ_DATA} rd_state;
     typedef enum logic [2:0] {WAIT_FRAME, LAUNCH, COMPUTE, WRITE_TRANSFER, WRITE_RESP} job_state;
     rd_state rd;
@@ -38,37 +42,49 @@ module cnn_dma_core #(parameter BURST = 1, OVERLAP = 1, GATED = 0, MACS = 1) (
     logic result_valid, finished;
     logic signed [31:0] result;
     logic address_sent, data_sent;
-    wire read_end = read_beat == (loading_kernel ? 1 : 7);
-    wire write_end = write_beat == 17;
+    wire read_end = read_beat == (loading_kernel ? KERNEL_LAST : 7);
+    wire write_end = write_beat == WRITE_LAST;
     wire engine_clk;
     if (GATED) begin : low_power
         compute_clock_gate gate(.clk, .enable(initialize || (!isolate && (job==LAUNCH || job==COMPUTE))),
                                 .test_enable(gate_test), .gated_clk(engine_clk));
     end else assign engine_clk=clk;
-    // Keep unknown addresses from a sleeping island out of the live memory muxes.
-    wire [5:0] safe_pixel_address = isolate ? 0 : pixel_address;
-    wire [3:0] safe_tap = isolate ? 0 : tap;
-    // The frame buffers are register arrays with parallel read muxes.
-    // A group of three reads one row. Nine lanes read three adjacent rows.
-    wire [8*MACS-1:0] pixels, coefficients;
-    for (genvar lane=0; lane<MACS; lane++) begin : gather
-        localparam OFFSET = 8*(lane/3) + lane%3;
-        wire [5:0] pixel_index = safe_pixel_address + OFFSET;
-        wire [3:0] weight_index = safe_tap + lane;
-        assign pixels[8*lane +: 8] = image[retired[0]][pixel_index];
-        assign coefficients[8*lane +: 8] = weights[weight_index];
+    if (RESIDUAL) begin : classifier
+        wire [511:0] frame_data;
+        wire [2719:0] weight_data;
+        for (genvar i=0;i<64;i++)
+            assign frame_data[8*i +: 8]=image[retired[0]][i];
+        for (genvar i=0;i<340;i++)
+            assign weight_data[8*i +: 8]=weights[i];
+        residual_engine #(.MACS(MACS)) engine(.clk(engine_clk),.rst_n(rst_n && !initialize),
+            .start(job==LAUNCH),.image(frame_data),.parameters_in(weight_data),
+            .result_valid,.finished,.result_address,.result);
+    end else begin : single_layer
+        // Keep unknown addresses from a sleeping island out of the live memory muxes.
+        wire [5:0] safe_pixel_address = isolate ? 0 : pixel_address;
+        wire [3:0] safe_tap = isolate ? 0 : tap;
+        // The frame buffers are register arrays with parallel read muxes.
+        // A group of three reads one row. Nine lanes read three adjacent rows.
+        wire [8*MACS-1:0] pixels, coefficients;
+        for (genvar lane=0; lane<MACS; lane++) begin : gather
+            localparam OFFSET = 8*(lane/3) + lane%3;
+            wire [5:0] pixel_index = safe_pixel_address + OFFSET;
+            wire [3:0] weight_index = safe_tap + lane;
+            assign pixels[8*lane +: 8] = image[retired[0]][pixel_index];
+            assign coefficients[8*lane +: 8] = weights[weight_index];
+        end
+        conv_engine #(.MACS(MACS)) engine (.clk(engine_clk), .rst_n(rst_n && !initialize), .start(job == LAUNCH), .pixel_address,
+            .tap, .pixel(pixels), .weight(coefficients),
+            .result_valid, .finished, .result_address, .result);
     end
-    conv_engine #(.MACS(MACS)) engine (.clk(engine_clk), .rst_n(rst_n && !initialize), .start(job == LAUNCH), .pixel_address,
-        .tap, .pixel(pixels), .weight(coefficients),
-        .result_valid, .finished, .result_address, .result);
     always_comb begin
         arvalid = rd == READ_ADDR;
         araddr = (loading_kernel ? kernel : source + {4'b0,loaded,12'b0}) + read_beat * 8;
-        arlen = BURST ? (loading_kernel ? 1 : 7) : 0;
+        arlen = BURST ? (loading_kernel ? KERNEL_LAST : 7) : 0;
         rready = rd == READ_DATA;
         awvalid = job == WRITE_TRANSFER && !address_sent;
         awaddr = destination + {4'b0,retired,12'b0} + (BURST ? 0 : write_beat * 8);
-        awlen = BURST ? 17 : 0;
+        awlen = BURST ? WRITE_LAST : 0;
         wvalid = job == WRITE_TRANSFER && !data_sent;
         wdata = {results[write_beat*2+1], results[write_beat*2]};
         wlast = !BURST || write_end;
@@ -100,7 +116,7 @@ module cnn_dma_core #(parameter BURST = 1, OVERLAP = 1, GATED = 0, MACS = 1) (
                     for (integer lane = 0; lane < 8; lane++) begin
                         if (!loading_kernel)
                             image[loaded[0]][read_beat*8+lane] <= rdata[lane*8 +: 8];
-                        else if (read_beat*8+lane < 9)
+                        else if (read_beat*8+lane < WEIGHT_BYTES)
                             weights[read_beat*8+lane] <= rdata[lane*8 +: 8];
                     end
                     if (read_end) begin
