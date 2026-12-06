@@ -10,9 +10,9 @@ module tb #(parameter BURST=1, OVERLAP=1, QUEUED=0, MACS=1);
     logic [7:0] arlen,awlen,wstrb;
     logic [2:0] arsize,awsize;
     logic [1:0] arburst,awburst,rresp=0,bresp=0;
+    int compute_cycles=0, input_cycles=0, write_cycles=0;
     if (!QUEUED) begin : baseline
         cnn_dma #(.BURST(BURST),.OVERLAP(OVERLAP),.MACS(MACS)) dut(.*);
-        int compute_cycles=0, input_cycles=0, write_cycles=0;
         always @(posedge clk) if (rst_n && busy) begin
             case (dut.core.job)
                 dut.core.WAIT_FRAME: input_cycles++;
@@ -20,12 +20,6 @@ module tb #(parameter BURST=1, OVERLAP=1, QUEUED=0, MACS=1);
                 dut.core.WRITE_TRANSFER, dut.core.WRITE_RESP: write_cycles++;
                 default: ;
             endcase
-        end
-        always @(negedge clk) if (done && !error) begin
-            if (compute_cycles != 3*(324/MACS + (MACS==9 ? 2 : 0)))
-                $fatal(1,"Unexpected compute occupancy");
-            $display("PROFILE MACS=%0d cycles=%0d input=%0d compute=%0d write=%0d",
-                     MACS,cycles,input_cycles,compute_cycles,write_cycles);
         end
     end
     logic [63:0] memory [0:2047], pending [0:17];
@@ -51,6 +45,10 @@ module tb #(parameter BURST=1, OVERLAP=1, QUEUED=0, MACS=1);
             writes != (BURST ? 3 : 54)) $fatal(1,"Completion/count mismatch");
         $display("PASS burst=%0d overlap=%0d cycles=%0d AR=%0d AW=%0d results=%0d",
                  BURST,OVERLAP,cycles,reads,writes,words*2);
+            if (compute_cycles != 3*(324/MACS + (MACS==9 ? 2 : 0)))
+                $fatal(1,"Unexpected compute occupancy");
+            $display("PROFILE MACS=%0d cycles=%0d input=%0d compute=%0d write=%0d",
+                     MACS,cycles,input_cycles,compute_cycles,write_cycles);
         frames=0; start=1; @(negedge clk);
         if (!done || !error || busy) $fatal(1,"Invalid descriptor accepted");
         $finish;

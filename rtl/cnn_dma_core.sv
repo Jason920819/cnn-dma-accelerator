@@ -53,8 +53,10 @@ module cnn_dma_core #(parameter BURST = 1, OVERLAP = 1, GATED = 0, MACS = 1) (
     wire [8*MACS-1:0] pixels, coefficients;
     for (genvar lane=0; lane<MACS; lane++) begin : gather
         localparam OFFSET = 8*(lane/3) + lane%3;
-        assign pixels[8*lane +: 8] = image[retired[0]][safe_pixel_address + OFFSET];
-        assign coefficients[8*lane +: 8] = weights[safe_tap + lane];
+        wire [5:0] pixel_index = safe_pixel_address + OFFSET;
+        wire [3:0] weight_index = safe_tap + lane;
+        assign pixels[8*lane +: 8] = image[retired[0]][pixel_index];
+        assign coefficients[8*lane +: 8] = weights[weight_index];
     end
     conv_engine #(.MACS(MACS)) engine (.clk(engine_clk), .rst_n(rst_n && !initialize), .start(job == LAUNCH), .pixel_address,
         .tap, .pixel(pixels), .weight(coefficients),
