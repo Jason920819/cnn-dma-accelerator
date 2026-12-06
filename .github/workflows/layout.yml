@@ -23,13 +23,11 @@ jobs:
       - name: Run Nangate45 floorplan, placement, CTS and routing
         run: |
           mkdir -p output
-          # Specialize the standalone synthesis top; simulation overrides the same parameter.
-          sed 's/parameter MACS = 1/parameter MACS = ${{ matrix.macs }}/' rtl/conv_engine.sv > output/conv_engine.sv
           docker pull "$ORFS"
           docker image inspect --format '{{index .RepoDigests 0}}' "$ORFS"
           docker run --rm -v "$PWD:/project" -w /OpenROAD-flow-scripts/flow \
             -e PROJECT_DIR=/project "$ORFS" \
-            make DESIGN_CONFIG=/project/physical/config.mk WORK_HOME=/project/output NUM_CORES=2 VERILOG_FILES=/project/output/conv_engine.sv finish
+            make DESIGN_CONFIG=/project/physical/config.mk WORK_HOME=/project/output NUM_CORES=2 VERILOG_TOP_PARAMS="MACS ${{ matrix.macs }}" finish
           python3 - <<'PYMETRICS'
           import json, pathlib
           report = next(pathlib.Path('output/logs').rglob('6_report.json'))
