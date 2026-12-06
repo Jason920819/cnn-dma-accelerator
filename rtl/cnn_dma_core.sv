@@ -1,7 +1,7 @@
 // AXI4 aligned INCR subset. Each frame occupies one 4 KiB page.
 // Source: 64 signed bytes. Weights: 9 signed bytes padded to 16.
 // Destination: 36 signed 32-bit accumulators per frame.
-module cnn_dma_core #(parameter BURST = 1, OVERLAP = 1, GATED = 0) (
+module cnn_dma_core #(parameter BURST = 1, OVERLAP = 1, GATED = 0, MACS = 1) (
     input wire isolate, initialize, gate_test,
     input logic clk, rst_n, start,
     input logic [31:0] src_base, weight_base, dst_base,
@@ -48,8 +48,16 @@ module cnn_dma_core #(parameter BURST = 1, OVERLAP = 1, GATED = 0) (
     // Keep unknown addresses from a sleeping island out of the live memory muxes.
     wire [5:0] safe_pixel_address = isolate ? 0 : pixel_address;
     wire [3:0] safe_tap = isolate ? 0 : tap;
-    conv_engine engine (.clk(engine_clk), .rst_n(rst_n && !initialize), .start(job == LAUNCH), .pixel_address,
-        .tap, .pixel(image[retired[0]][safe_pixel_address]), .weight(weights[safe_tap]),
+    // The frame buffers are register arrays with parallel read muxes.
+    // A group of three reads one row. Nine lanes read three adjacent rows.
+    wire [8*MACS-1:0] pixels, coefficients;
+    for (genvar lane=0; lane<MACS; lane++) begin : gather
+        localparam OFFSET = 8*(lane/3) + lane%3;
+        assign pixels[8*lane +: 8] = image[retired[0]][safe_pixel_address + OFFSET];
+        assign coefficients[8*lane +: 8] = weights[safe_tap + lane];
+    end
+    conv_engine #(.MACS(MACS)) engine (.clk(engine_clk), .rst_n(rst_n && !initialize), .start(job == LAUNCH), .pixel_address,
+        .tap, .pixel(pixels), .weight(coefficients),
         .result_valid, .finished, .result_address, .result);
     always_comb begin
         arvalid = rd == READ_ADDR;

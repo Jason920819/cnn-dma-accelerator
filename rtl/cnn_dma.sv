@@ -1,7 +1,7 @@
 // AXI4 aligned INCR subset. Each frame occupies one 4 KiB page.
 // Source: 64 signed bytes. Weights: 9 signed bytes padded to 16.
 // Destination: 36 signed 32-bit accumulators per frame.
-module cnn_dma #(parameter BURST = 1, OVERLAP = 1) (
+module cnn_dma #(parameter BURST = 1, OVERLAP = 1, MACS = 1) (
     input logic clk, rst_n, start,
     input logic [31:0] src_base, weight_base, dst_base,
     input logic [15:0] frames,
@@ -16,5 +16,5 @@ module cnn_dma #(parameter BURST = 1, OVERLAP = 1) (
     output wire [7:0] wstrb, output logic wlast,
     input logic bvalid, output logic bready, input logic [1:0] bresp
 );
-    cnn_dma_core #(.BURST(BURST),.OVERLAP(OVERLAP)) core(.isolate(1'b0),.initialize(1'b0),.gate_test(1'b0),.*);
+    cnn_dma_core #(.BURST(BURST),.OVERLAP(OVERLAP),.MACS(MACS)) core(.isolate(1'b0),.initialize(1'b0),.gate_test(1'b0),.*);
 endmodule

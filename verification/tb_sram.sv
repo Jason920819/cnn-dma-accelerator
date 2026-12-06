@@ -1,4 +1,4 @@
-module tb_sram;
+module tb_sram #(parameter MACS=1);
     bit clk;
     always #5 clk=!clk;
     logic rst_n=0, start, busy, done, error;
@@ -17,7 +17,7 @@ module tb_sram;
         addr=target; wdata=value; wr=1; @(negedge clk); wr=0;
     endtask
     int writes=0;
-    sram_accel dut(.*);
+    sram_accel #(.MACS(MACS)) dut(.*);
     always @(posedge clk) begin
         if (read_enable) read_data<=memory[read_address];
         if (write_enable) begin

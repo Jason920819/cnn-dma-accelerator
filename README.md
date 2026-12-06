@@ -53,3 +53,16 @@ See [the hardware walkthrough](docs/architecture.md) for the block diagram, trac
 ## Queued low-power system
 
 Use `queued_accel` for protected batch submission. Run `make queued` for an end-to-end fault-injection simulation and generic synthesis. See [queue, repair and power states](docs/queued-system.md) for the interface and fault limits. The original DMA and native SRAM interfaces remain available.
+
+## Compare compute widths
+
+Set the elaboration parameter MACS to 1, 3 or 9 on any accelerator top. Run
+`make sim MACS=3` or `make queued MACS=9`. All widths share the same descriptor
+format, image layout and Python oracle. Three lanes process a kernel row per
+cycle. Nine lanes issue a full window each cycle, then drain two pipeline
+stages before completing the frame. The local image register arrays provide
+parallel combinational reads; a synchronous SRAM implementation would need
+banking or a sliding window. PROFILE reports non-overlapping scheduler cycles
+for input readiness, computation and writeback. The remaining batch cycles
+cover command acceptance and frame launch. Physical builds compare standalone
+engines with the same 10 ns constraint, excluding local operand read muxes.

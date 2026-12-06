@@ -1,6 +1,6 @@
 // Native dual-port synchronous system SRAM integration. Addresses index 64-bit words.
 // The SRAM returns read data on the cycle following read_enable.
-module sram_accel (
+module sram_accel #(parameter MACS=1) (
     input logic clk, rst_n, start,
     input logic [31:0] src_base, weight_base, dst_base,
     input logic [15:0] frames,
@@ -28,7 +28,7 @@ module sram_accel (
             if (write_enable) bvalid <= 1;
         end
     end
-    cnn_dma #(.BURST(0), .OVERLAP(0)) accelerator (
+    cnn_dma #(.BURST(0), .OVERLAP(0), .MACS(MACS)) accelerator (
         .clk,.rst_n,.start,.src_base,.weight_base,.dst_base,.frames,.busy,.done,.error,
         .arvalid,.arready,.araddr,.arlen(),.arsize(),.arburst(),
         .rvalid,.rready,.rdata(read_data),.rlast(1'b1),.rresp(2'b00),

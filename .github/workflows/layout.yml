@@ -10,22 +10,38 @@ permissions:
   contents: read
 jobs:
   layout:
+    strategy:
+      fail-fast: false
+      matrix:
+        macs: [1, 3, 9]
     runs-on: ubuntu-latest
     timeout-minutes: 35
+    env:
+      ORFS: openroad/orfs@sha256:fa56ee28b3622d60f41a9265cf65c7c40998aa4702d8cf64ab94eb11e715a417
     steps:
       - uses: actions/checkout@v4
       - name: Run Nangate45 floorplan, placement, CTS and routing
         run: |
           mkdir -p output
-          docker pull openroad/orfs:latest
-          docker image inspect --format '{{index .RepoDigests 0}}' openroad/orfs:latest
+          # Specialize the standalone synthesis top; simulation overrides the same parameter.
+          sed 's/parameter MACS = 1/parameter MACS = ${{ matrix.macs }}/' rtl/conv_engine.sv > output/conv_engine.sv
+          docker pull "$ORFS"
+          docker image inspect --format '{{index .RepoDigests 0}}' "$ORFS"
           docker run --rm -v "$PWD:/project" -w /OpenROAD-flow-scripts/flow \
-            -e PROJECT_DIR=/project openroad/orfs:latest \
-            make DESIGN_CONFIG=/project/physical/config.mk WORK_HOME=/project/output NUM_CORES=2 finish
+            -e PROJECT_DIR=/project "$ORFS" \
+            make DESIGN_CONFIG=/project/physical/config.mk WORK_HOME=/project/output NUM_CORES=2 VERILOG_FILES=/project/output/conv_engine.sv finish
+          python3 - <<'PYMETRICS'
+          import json, pathlib
+          report = next(pathlib.Path('output/logs').rglob('6_report.json'))
+          data = json.loads(report.read_text())
+          for key, value in data.items():
+              if any(tag in key for tag in ('instance__area', 'setup__ws', 'hold__ws')):
+                  print(f'POSTROUTE {key}={value}')
+          PYMETRICS
       - name: Archive routed database, layout and reports
         uses: actions/upload-artifact@v4
         with:
-          name: conv-engine-nangate45
+          name: conv-engine-nangate45-${{ matrix.macs }}mac
           path: |
             output/results/**/6_final.gds
             output/reports/**

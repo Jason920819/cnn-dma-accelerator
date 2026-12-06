@@ -5,7 +5,7 @@ if (QUEUED) begin : system_test
     wire power_enable, isolate, corrected_event;
     wire [2:0] bad_entry;
     wire [3:0] count;
-    queued_accel dut(.*);
+    queued_accel #(.MACS(MACS)) dut(.*);
     integer permanent_faults=1, completions=0, errors=0, fixes=0, gated_edges=0;
     always @(posedge dut.core.engine_clk) gated_edges++;
     always @(posedge clk) begin
