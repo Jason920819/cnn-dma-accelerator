@@ -66,3 +66,14 @@ banking or a sliding window. PROFILE reports non-overlapping scheduler cycles
 for input readiness, computation and writeback. The remaining batch cycles
 cover command acceptance and frame launch. Physical builds compare standalone
 engines with the same 10 ns constraint, excluding local operand read muxes.
+
+For three images with bursts, overlap and seed 429, the same 108 outputs require:
+
+| MACs | Input readiness | Compute | Writeback | Total cycles | Speedup at equal clock |
+| ---: | ---: | ---: | ---: | ---: | ---: |
+| 1 | 22 | 972 | 132 | 1130 | 1.00x |
+| 3 | 22 | 324 | 133 | 483 | 2.34x |
+| 9 | 22 | 114 | 129 | 269 | 4.20x |
+
+The remaining four cycles cover acceptance and launches. The nine-lane core
+spends more batch time writing results than computing them in this scenario.
