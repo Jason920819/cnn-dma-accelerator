@@ -77,3 +77,17 @@ For three images with bursts, overlap and seed 429, the same 108 outputs require
 
 The remaining four cycles cover acceptance and launches. The nine-lane core
 spends more batch time writing results than computing them in this scenario.
+
+At a common 10 ns target, the routed Nangate45 compute blocks measured:
+
+| MACs | Cell area (um^2) | Worst setup slack (ns) | Worst hold slack (ns) |
+| ---: | ---: | ---: | ---: |
+| 1 | 1887.00 | 6.547 | 0.041 |
+| 3 | 3007.13 | 6.246 | 0.044 |
+| 9 | 8002.34 | 7.695 | 0.040 |
+
+All three finished with zero detailed-router violations. The nine-lane core
+uses 4.24x the baseline cell area for 4.20x batch speedup in this workload;
+the three-lane core uses 1.59x the area for 2.34x speedup. These area ratios
+cover the compute blocks only. [RTL regression](https://github.com/Jason920819/cnn-dma-accelerator/actions/runs/47621860873)
+and [layout reports and GDS](https://github.com/Jason920819/cnn-dma-accelerator/actions/runs/47621860840).
